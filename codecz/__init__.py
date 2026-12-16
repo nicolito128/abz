@@ -1,5 +1,6 @@
 from .codecz import Encoder, Decoder, Codec
 from .word_map import WordMap
+from .lzw import LZW
 
 __all__ = [
     # Interfaces
@@ -9,4 +10,5 @@ __all__ = [
 
     # Implementaciones
     "WordMap",
+    "LZW",
 ]

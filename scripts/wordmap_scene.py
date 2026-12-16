@@ -8,12 +8,20 @@ Calidad alta:
     manim -pqh wordmap_scene.py WordMapAnimation
 """
 
-import re
+import sys
+from collections import Counter
+from pathlib import Path
 
 from manim import *
 
+# La animación usa el códec real, así no se desactualiza respecto del formato
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from codecz import WordMap
+from codecz.word_map import _TOKEN, _WORD
+from ioz import Bytes
+
 TEXT = "Anna amaria a Anna Maria."
-_TOKEN = re.compile(r"\w+|\s+|[^\w\s]")
 
 PALETTE = [BLUE, GREEN, ORANGE, PINK, TEAL, PURPLE_B, RED_B, GOLD]
 
@@ -21,27 +29,6 @@ PALETTE = [BLUE, GREEN, ORANGE, PINK, TEAL, PURPLE_B, RED_B, GOLD]
 def show(tok: str) -> str:
     """Hace visibles los espacios."""
     return "␣" if tok.isspace() else tok
-
-
-def varint_len(n: int) -> int:
-    size = 1
-    while n >= 0x80:
-        n >>= 7
-        size += 1
-    return size
-
-
-def encoded_size(tokens: list[str]) -> int:
-    """Tamaño en bytes según el formato real de WordMap."""
-    ids: dict[str, int] = {}
-    indexes = [ids.setdefault(t, len(ids)) for t in tokens]
-    total = varint_len(len(ids))
-    for w in ids:
-        raw = len(w.encode("utf-8"))
-        total += varint_len(raw) + raw
-    total += varint_len(len(indexes))
-    total += sum(varint_len(i) for i in indexes)
-    return total
 
 
 class WordMapAnimation(Scene):
@@ -88,68 +75,114 @@ class WordMapAnimation(Scene):
         self.wait(0.5)
 
         # ------------------------------------------------------------------
-        # 3. Armado del diccionario y de la salida
+        # 3. Espacio implícito
         # ------------------------------------------------------------------
+        omitted = [
+            k for k in range(1, len(tokens) - 1)
+            if len(WordMap._omit_spaces(tokens[k - 1:k + 2])) == 2
+        ]
+
+        status = Text("El espacio entre dos palabras no se guarda",
+                      font_size=24, color=RED_B)
+        status.move_to(RIGHT * 2 + UP * 0.5)
+
+        if omitted:
+            self.play(FadeIn(status),
+                      *[cells[k][0].animate.set_color(RED_B) for k in omitted])
+            self.wait(1)
+            self.play(*[FadeOut(cells[k], shift=DOWN * 0.4) for k in omitted])
+
+            cells = VGroup(*[c for k, c in enumerate(cells) if k not in omitted])
+            self.play(cells.animate.arrange(RIGHT, buff=0.08).move_to(UP * 2.0))
+            self.wait(0.5)
+
+        tokens = WordMap._omit_spaces(tokens)
+
+        # ------------------------------------------------------------------
+        # 4. Diccionario ordenado por frecuencia
+        # ------------------------------------------------------------------
+        counts = Counter(tokens)
+        ids = {w: i for i, (w, _) in enumerate(counts.most_common())}
+
         dict_title = Text("Diccionario", font_size=28, color=YELLOW)
         dict_title.move_to(LEFT * 5 + UP * 0.6)
+
+        new_status = Text("Primero se cuenta cuántas veces aparece cada token",
+                          font_size=24, color=GREEN).move_to(status)
+        self.play(FadeIn(dict_title), Transform(status, new_status))
+
+        def row_point(x: float, pos: int):
+            return RIGHT * x + DOWN * (0.05 + 0.55 * pos)
+
+        words: dict[str, VGroup] = {}  # token -> (texto, cantidad)
+        seen: Counter[str] = Counter()
+
+        for tok, cell in zip(tokens, cells):
+            seen[tok] += 1
+            color = PALETTE[ids[tok] % len(PALETTE)]
+            count = Text(f"×{seen[tok]}", font_size=22, color=GREY_B)
+
+            if tok not in words:
+                pos = len(words)
+                label = Text(f'"{show(tok)}"', font_size=26)
+                label.move_to(row_point(-4.9, pos), aligned_edge=LEFT)
+                count.move_to(row_point(-3.25, pos), aligned_edge=LEFT)
+                words[tok] = VGroup(label, count)
+                self.play(
+                    TransformFromCopy(cell[1], label),
+                    FadeIn(count),
+                    cell[0].animate.set_color(color),
+                    run_time=0.6,
+                )
+            else:
+                count.move_to(words[tok][1], aligned_edge=LEFT)
+                self.play(
+                    Transform(words[tok][1], count),
+                    Indicate(words[tok][0], color=YELLOW),
+                    cell[0].animate.set_color(color),
+                    run_time=0.6,
+                )
+
+        new_status = Text("Se ordena por frecuencia y se numera",
+                          font_size=24, color=GREEN).move_to(status)
+        self.play(Transform(status, new_status))
+        self.play(*[row.animate.set_y(row_point(0, ids[w])[1])
+                    for w, row in words.items()])
+
+        rows: list[VGroup] = []
+        numbers: list[VGroup] = []
+        for w, i in ids.items():
+            number = VGroup(
+                Text(str(i), font_size=26, color=PALETTE[i % len(PALETTE)]).move_to(row_point(-5.8, i)),
+                Text("→", font_size=26).move_to(row_point(-5.35, i)),
+            )
+            numbers.append(number)
+            rows.append(VGroup(*number, *words[w]))
+        self.play(LaggedStart(*[FadeIn(n) for n in numbers], lag_ratio=0.15))
+        self.wait(0.5)
+
+        # ------------------------------------------------------------------
+        # 5. Salida
+        # ------------------------------------------------------------------
         out_title = Text("Salida (índices)", font_size=28, color=YELLOW)
         out_title.move_to(RIGHT * 1.5 + DOWN * 1.5)
-        self.play(FadeIn(dict_title), FadeIn(out_title))
+        new_status = Text("Cada token se reemplaza por su índice",
+                          font_size=24, color=ORANGE).move_to(status)
+        self.play(FadeIn(out_title), Transform(status, new_status))
 
         box_size = 0.65
         out_origin = LEFT * 2.2 + DOWN * 2.5  # centro de la primera caja
 
-        ids: dict[str, int] = {}
-        rows: list[VGroup] = []
         index_labels: list[Text] = []
         out_boxes: list[VGroup] = []
 
-        status = Text("", font_size=26)
-        status.move_to(RIGHT * 2 + UP * 0.5)
-
         for k, (tok, cell) in enumerate(zip(tokens, cells)):
-            hl = SurroundingRectangle(cell, color=YELLOW, buff=0.05, corner_radius=0.08)
-            self.play(Create(hl), run_time=0.3)
-
-            if tok not in ids:
-                i = len(ids)
-                ids[tok] = i
-                color = PALETTE[i % len(PALETTE)]
-
-                row = VGroup(
-                    Text(str(i), font_size=26, color=color),
-                    Text("→", font_size=26),
-                    Text(f'"{show(tok)}"', font_size=26),
-                ).arrange(RIGHT, buff=0.25)
-                row.move_to(
-                    LEFT * 5.8 + DOWN * (0.05 + 0.55 * i), aligned_edge=LEFT
-                )
-                rows.append(row)
-
-                new_status = Text("¡Palabra nueva! → se agrega al diccionario",
-                                  font_size=24, color=GREEN).move_to(status)
-                self.play(
-                    Transform(status, new_status),
-                    FadeIn(row[0], row[1]),
-                    TransformFromCopy(cell[1], row[2]),
-                    cell[0].animate.set_color(color),
-                    run_time=0.9,
-                )
-            else:
-                i = ids[tok]
-                color = PALETTE[i % len(PALETTE)]
-                new_status = Text("Ya existe → se reutiliza su índice",
-                                  font_size=24, color=ORANGE).move_to(status)
-                self.play(
-                    Transform(status, new_status),
-                    Indicate(rows[i], color=YELLOW, scale_factor=1.15),
-                    cell[0].animate.set_color(color),
-                    run_time=0.9,
-                )
+            i = ids[tok]
+            color = PALETTE[i % len(PALETTE)]
 
             # índice debajo del token
             idx = Text(str(i), font_size=28, color=color)
-            idx.next_to(cell, DOWN, buff=0.3)
+            idx.move_to([cell.get_x(), cells.get_bottom()[1] - 0.45, 0])
             index_labels.append(idx)
 
             # caja en la salida
@@ -161,9 +194,9 @@ class WordMapAnimation(Scene):
             out_boxes.append(box)
 
             self.play(
+                Indicate(rows[i], color=YELLOW, scale_factor=1.15),
                 TransformFromCopy(rows[i][0], idx),
-                FadeOut(hl),
-                run_time=0.5,
+                run_time=0.6,
             )
             self.play(TransformFromCopy(idx, box), run_time=0.5)
 
@@ -173,12 +206,12 @@ class WordMapAnimation(Scene):
         # Resultado completo
         arr = [ids[t] for t in tokens]
         result = Text(f"{arr}", font_size=26, color=YELLOW)
-        result.next_to(VGroup(*out_boxes), UP, buff=0.25)
+        result.next_to(VGroup(*out_boxes), RIGHT, buff=0.4)
         self.play(Write(result))
         self.wait(1.5)
 
         # ------------------------------------------------------------------
-        # 4. Decodificación
+        # 6. Decodificación
         # ------------------------------------------------------------------
         self.play(
             FadeOut(cells),
@@ -202,8 +235,21 @@ class WordMapAnimation(Scene):
         inverse = {v: k for k, v in ids.items()}
         parts: list[str] = []
 
+        space_note = Text("Dos palabras seguidas → se repone el espacio ␣",
+                          font_size=24, color=RED_B)
+        space_note.move_to(RIGHT * 1.2 + UP * 0.2)
+        after_word = False
+
         for k, i in enumerate(arr):
-            parts.append(show(inverse[i]))
+            word = inverse[i]
+            is_word = _WORD.match(word) is not None
+            if after_word and is_word:
+                parts.append("␣")
+                self.play(FadeIn(space_note), run_time=0.4)
+                self.play(Indicate(space_note, color=YELLOW, scale_factor=1.1), run_time=0.4)
+            after_word = is_word
+
+            parts.append(show(word))
             new_decoded = Text("".join(parts), font_size=32)
             new_decoded.move_to(anchor, aligned_edge=LEFT)
             self.play(
@@ -219,15 +265,15 @@ class WordMapAnimation(Scene):
         self.wait(1.5)
 
         # ------------------------------------------------------------------
-        # 5. ¿Realmente comprimió?
+        # 7. ¿Realmente comprimió?
         # ------------------------------------------------------------------
         self.play(*[FadeOut(m) for m in self.mobjects if m is not title])
 
         original = len(TEXT.encode("utf-8"))
-        encoded = encoded_size(tokens)
+        encoded = len(WordMap().encode(Bytes(), Bytes(TEXT.encode("utf-8"))))
 
         s1 = Text(f"Original:    {original} bytes", font_size=34)
-        s2 = Text(f"Codificado: {encoded} bytes (diccionario + índices)", font_size=34,
+        s2 = Text(f"Codificado: {encoded} bytes (firma + diccionario + índices)", font_size=34,
                   color=RED_B if encoded >= original else GREEN)
         VGroup(s1, s2).arrange(DOWN, aligned_edge=LEFT, buff=0.4).move_to(UP * 0.6)
 

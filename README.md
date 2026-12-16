@@ -26,14 +26,15 @@ Para ver la ayuda del programa, ejecute en su terminal:
 ```
 
 ```text
-usage: abz [-h] -codec {wordmap} -i FILE [-o FILE] [-d]
+usage: abz [-h] -codec {wordmap,lzw} [-i FILE] [-o FILE] [-d]
 
 ABZ: compresor de archivos
 
 options:
   -h, --help        show this help message and exit
-  -codec {wordmap}  algoritmo a utilizar
-  -i FILE           archivo de entrada
+  -codec {wordmap,lzw}
+                    algoritmo a utilizar
+  -i FILE           archivo de entrada (si se omite, lee la entrada estándar)
   -o FILE           archivo de salida (si se omite, imprime en consola)
   -d                decodificar en lugar de codificar
 ```
@@ -48,8 +49,8 @@ python abz -h
 
 | Opción | Descripción |
 |--------|-------------|
-| `-codec` | Algoritmo a utilizar. Actualmente disponible: `wordmap`. |
-| `-i FILE` | Archivo de entrada. Es obligatorio. |
+| `-codec` | Algoritmo a utilizar. Disponibles: `wordmap` y `lzw`. |
+| `-i FILE` | Archivo de entrada. Si se omite, lee la entrada estándar. |
 | `-o FILE` | Archivo de salida. Si se omite, el resultado se imprime en la consola. |
 | `-d` | Decodifica el archivo de entrada en lugar de codificarlo. |
 

@@ -4,11 +4,12 @@ import argparse
 import sys
 
 from ioz import ReadWriteCloser, Bytes, File
-from codecz import Codec, WordMap
+from codecz import Codec, WordMap, LZW
 
 
 CODECS: dict[str, type[Codec]] = {
     "wordmap": WordMap,
+    "lzw": LZW,
 }
 
 
@@ -17,7 +18,7 @@ def parse_args() -> argparse.Namespace:
     _ = parser.add_argument("-codec", required=True, choices=CODECS,
                         help="algoritmo a utilizar")
     _ = parser.add_argument("-i", metavar="FILE",
-                        help="archivo de entrada")
+                        help="archivo de entrada (si se omite, lee la entrada estándar)")
     _ = parser.add_argument("-o", metavar="FILE",
                         help="archivo de salida (si se omite, imprime en consola)")
     _ = parser.add_argument("-d", action="store_true",
@@ -29,33 +30,28 @@ def main() -> None:
     args = parse_args()
     codec = CODECS[args.codec]()
 
-    src : ReadWriteCloser
-    if args.i:
-        src = File(args.i)
-    else:
-        in_data = input().encode()
-        src = Bytes(in_data)
+    # El resultado se arma en memoria y la salida se abre recién al final, así un
+    # error no pisa el archivo de salida (que puede ser el mismo de entrada).
+    result = Bytes()
+    try:
+        src: ReadWriteCloser = File(args.i) if args.i else Bytes(sys.stdin.buffer.read())
 
-    dst : ReadWriteCloser
-    if args.o:
-        dst = File(args.o, "wb")
-    else:
-        dst = Bytes()
+        if args.d:
+            _ = codec.decode(result, src)
+        else:
+            _ = codec.encode(result, src)
+        src.close()
 
-    if args.d:
-        _ = codec.decode(dst, src)
-    else:
-        _ = codec.encode(dst, src)
+        if args.o:
+            dst = File(args.o, "wb")
+            _ = dst.write(result.data())
+            dst.close()
+        else:
+            _ = sys.stdout.buffer.write(result.data())
+    except (OSError, EOFError, ValueError) as e:
+        sys.exit(f"abz: {e}")
 
-
-    match dst:
-        case Bytes():
-            _ = sys.stdout.buffer.write(dst.data())
-        case _:
-            pass
-
-    src.close()
-    dst.close()
+    result.close()
 
 
 if __name__ == "__main__":
