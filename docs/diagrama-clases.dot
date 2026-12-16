@@ -1,0 +1,114 @@
+// Diagrama de clases de ABZ. Para regenerar la imagen:
+//   dot -Tsvg docs/diagrama-clases.dot -o docs/diagrama-clases.svg
+digraph abz {
+    bgcolor="white"
+    pad=0.25
+    compound=true
+    newrank=true
+    nodesep=0.45
+    ranksep=0.55
+    fontname="Arial"
+    node [shape=plain, fontname="Arial", fontsize=13]
+    edge [fontname="Arial", fontsize=12, color="#444444", fontcolor="#444444"]
+
+    subgraph cluster_codecz {
+        label=<<B>codecz: algoritmos</B>>
+        labeljust=l
+        margin=18
+        style="rounded,filled"
+        color="#c9b98a"
+        fillcolor="#fdf9ee"
+
+        Encoder [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="6" BGCOLOR="white" COLOR="#555555">
+            <TR><TD BGCOLOR="#dbe9f6">«interface»<BR/><B>Encoder</B></TD></TR>
+            <TR><TD ALIGN="LEFT">+ encode(dst: Writer, src: Reader): bytes</TD></TR>
+        </TABLE>>]
+        Decoder [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="6" BGCOLOR="white" COLOR="#555555">
+            <TR><TD BGCOLOR="#dbe9f6">«interface»<BR/><B>Decoder</B></TD></TR>
+            <TR><TD ALIGN="LEFT">+ decode(dst: Writer, src: Reader): bytes</TD></TR>
+        </TABLE>>]
+        Codec [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="6" BGCOLOR="white" COLOR="#555555">
+            <TR><TD BGCOLOR="#dbe9f6" WIDTH="150">«interface»<BR/><B>Codec</B></TD></TR>
+        </TABLE>>]
+        WordMap [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="6" BGCOLOR="white" COLOR="#555555">
+            <TR><TD BGCOLOR="#e3f1dc"><B>WordMap</B></TD></TR>
+            <TR><TD ALIGN="LEFT" BALIGN="LEFT">+ encode(dst, src): bytes<BR/>+ decode(dst, src): bytes<BR/>- _omit_spaces(tokens): list[str]  «static»<BR/>- _varint(n: int): bytes  «static»<BR/>- _read_varint(data, pos): tuple  «static»</TD></TR>
+        </TABLE>>]
+        LZW [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="6" BGCOLOR="white" COLOR="#555555">
+            <TR><TD BGCOLOR="#e3f1dc" WIDTH="190"><B>LZW</B></TD></TR>
+            <TR><TD ALIGN="LEFT" BALIGN="LEFT">+ encode(dst, src): bytes<BR/>+ decode(dst, src): bytes</TD></TR>
+        </TABLE>>]
+
+        {rank=same; Encoder -> Decoder [style=invis]}
+        {rank=same; WordMap; LZW}
+    }
+
+    subgraph cluster_ioz {
+        label=<<B>ioz: entrada y salida</B>>
+        labeljust=l
+        margin=18
+        style="rounded,filled"
+        color="#a9b7c6"
+        fillcolor="#f5f8fb"
+
+        Reader [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="6" BGCOLOR="white" COLOR="#555555">
+            <TR><TD BGCOLOR="#dbe9f6">«interface»<BR/><B>Reader</B></TD></TR>
+            <TR><TD ALIGN="LEFT">+ read(n: int = -1): bytes</TD></TR>
+        </TABLE>>]
+        Writer [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="6" BGCOLOR="white" COLOR="#555555">
+            <TR><TD BGCOLOR="#dbe9f6">«interface»<BR/><B>Writer</B></TD></TR>
+            <TR><TD ALIGN="LEFT">+ write(data: bytes): int</TD></TR>
+        </TABLE>>]
+        ReadCloser [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="6" BGCOLOR="white" COLOR="#555555">
+            <TR><TD BGCOLOR="#dbe9f6">«interface»<BR/><B>ReadCloser</B></TD></TR>
+            <TR><TD ALIGN="LEFT" BALIGN="LEFT">+ close(): None<BR/>+ closed(): bool</TD></TR>
+        </TABLE>>]
+        WriteCloser [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="6" BGCOLOR="white" COLOR="#555555">
+            <TR><TD BGCOLOR="#dbe9f6">«interface»<BR/><B>WriteCloser</B></TD></TR>
+            <TR><TD ALIGN="LEFT" BALIGN="LEFT">+ close(): None<BR/>+ closed(): bool</TD></TR>
+        </TABLE>>]
+        ReadWriter [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="6" BGCOLOR="white" COLOR="#555555">
+            <TR><TD BGCOLOR="#dbe9f6">«interface»<BR/><B>ReadWriter</B></TD></TR>
+        </TABLE>>]
+        ReadWriteCloser [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="6" BGCOLOR="white" COLOR="#555555">
+            <TR><TD BGCOLOR="#dbe9f6">«interface»<BR/><B>ReadWriteCloser</B></TD></TR>
+        </TABLE>>]
+        Bytes [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="6" BGCOLOR="white" COLOR="#555555">
+            <TR><TD BGCOLOR="#e3f1dc" WIDTH="190"><B>Bytes</B></TD></TR>
+            <TR><TD ALIGN="LEFT" BALIGN="LEFT">- _buffer: bytearray<BR/>- _pos: int<BR/>- _closed: bool</TD></TR>
+            <TR><TD ALIGN="LEFT" BALIGN="LEFT">+ read(n: int = -1): bytes<BR/>+ write(data: bytes): int<BR/>+ data(): bytes<BR/>+ close(): None<BR/>+ closed(): bool<BR/>- _check_open(): None</TD></TR>
+        </TABLE>>]
+        File [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="6" BGCOLOR="white" COLOR="#555555">
+            <TR><TD BGCOLOR="#e3f1dc" WIDTH="190"><B>File</B></TD></TR>
+            <TR><TD ALIGN="LEFT">- _file: IO</TD></TR>
+            <TR><TD ALIGN="LEFT" BALIGN="LEFT">+ read(n: int = -1): bytes<BR/>+ write(data: bytes): int<BR/>+ close(): None<BR/>+ closed(): bool</TD></TR>
+        </TABLE>>]
+
+        {rank=same; Reader -> Writer [style=invis]}
+        {rank=same; ReadCloser; ReadWriter; WriteCloser}
+        {rank=same; Bytes; File}
+        ReadWriter -> ReadWriteCloser [style=invis, weight=20]
+    }
+
+    // Herencia: línea continua y triángulo hueco apuntando al padre
+    edge [dir=back, arrowtail=empty, arrowsize=1.1]
+    Encoder -> Codec
+    Decoder -> Codec
+    Reader -> ReadCloser
+    Reader -> ReadWriter
+    Writer -> ReadWriter
+    Writer -> WriteCloser
+    ReadCloser -> ReadWriteCloser
+    WriteCloser -> ReadWriteCloser
+
+    // Implementación: línea punteada y triángulo hueco
+    edge [style=dashed]
+    Codec -> WordMap
+    Codec -> LZW
+    ReadWriteCloser -> Bytes
+    ReadWriteCloser -> File
+
+    // Dependencias entre paquetes: línea punteada y punta abierta
+    edge [dir=forward, arrowhead=vee]
+    WordMap -> Reader [ltail=cluster_codecz, lhead=cluster_ioz, label="  usa Reader y Writer"]
+}

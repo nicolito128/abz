@@ -72,6 +72,25 @@ Para guardar el resultado en un archivo en lugar de mostrarlo en la consola, agr
 ./abz -codec wordmap -d -i tmp/example.abz -o tmp/example.txt
 ```
 
+## Diagrama de clases
+
+El proyecto se divide en dos paquetes: `ioz` define la entrada y salida de bytes, y `codecz` los algoritmos de compresión, que solo dependen de las interfaces `Reader` y `Writer`.
+
+![Diagrama de clases de ABZ](docs/diagrama-clases.svg)
+
+| En el diagrama | Significa |
+|----------------|-----------|
+| Línea continua con triángulo | Una interfaz hereda de otra |
+| Línea punteada con triángulo | Una clase implementa una interfaz |
+| Línea punteada con punta abierta | Dependencia entre partes del proyecto |
+| `+` / `-` | Miembro público / privado |
+
+La imagen se genera con [Graphviz](https://graphviz.org) a partir de `docs/diagrama-clases.dot`:
+
+```bash
+dot -Tsvg docs/diagrama-clases.dot -o docs/diagrama-clases.svg
+```
+
 ## Aviso
 
 Este software se entrega sin garantía de ningún tipo. Su finalidad es servir como código de ejemplo para la asignatura "*Programación Orientada a Objetos*" del IES6017.
